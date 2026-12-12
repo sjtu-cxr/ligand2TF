@@ -1,0 +1,25 @@
+split	trees	phase	H10
+Ligand-Morgan-0.5	25	Grouped out-of-fold validation	0.1261770244821092
+Ligand-Morgan-0.5	25	Meta-training	0.4682203389830508
+Ligand-Morgan-0.5	100	Grouped out-of-fold validation	0.121939736346516
+Ligand-Morgan-0.5	100	Meta-training	0.664783427495292
+Ligand-Morgan-0.5	300	Grouped out-of-fold validation	0.10028248587570619
+Ligand-Morgan-0.5	300	Meta-training	0.8832391713747646
+Ligand-Morgan-0.5	600	Grouped out-of-fold validation	0.09039548022598867
+Ligand-Morgan-0.5	600	Meta-training	0.9752824858757062
+Random-edge	25	Grouped out-of-fold validation	0.36012207527975587
+Random-edge	25	Meta-training	0.5808748728382502
+Random-edge	100	Grouped out-of-fold validation	0.34715157680569686
+Random-edge	100	Meta-training	0.6854018311291964
+Random-edge	300	Grouped out-of-fold validation	0.3130722278738555
+Random-edge	300	Meta-training	0.8733468972533062
+Random-edge	600	Grouped out-of-fold validation	0.275940996948118
+Random-edge	600	Meta-training	0.9647761953204476
+TF-50	25	Grouped out-of-fold validation	0.027620396600566553
+TF-50	25	Meta-training	0.4180240793201133
+TF-50	100	Grouped out-of-fold validation	0.03222379603399431
+TF-50	100	Meta-training	0.6446529745042493
+TF-50	300	Grouped out-of-fold validation	0.023371104815864
+TF-50	300	Meta-training	0.8702195467422096
+TF-50	600	Grouped out-of-fold validation	0.01770538243626061
+TF-50	600	Meta-training	0.9681303116147308

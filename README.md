@@ -76,9 +76,18 @@ ligand2tf predict --help
 
 ## Evaluation
 
-The manuscript evaluates held-out response edges, protein sequence components
-and ligand chemical components. Hit@10, Hit@50 and mean reciprocal rank are
-computed from the highest-ranked known responder for each query.
+The final ranker was evaluated on a library of 6,457 candidate TFs.
+H@K is the fraction of query episodes with a documented held-out responder
+in the top K. MRR uses the first such responder in each ranking.
+
+| Benchmark | Query episodes | H@10 | H@50 | MRR |
+| --- | ---: | ---: | ---: | ---: |
+| Response-network completion | 758 | 45.12% | 59.23% | 0.2881 |
+| Protein-component holdout | 706 | 13.17% | 25.21% | 0.0701 |
+| Chemical-component holdout | 531 | 26.93% | 40.49% | 0.1615 |
+
+See [analysis results](analysis_results/#comparisons-and-rank-refinement)
+for external comparisons, matched-information controls and subgroup results.
 
 To run the software tests:
 
@@ -93,10 +102,6 @@ The response dataset, evidence-source records, candidate sequences and fixed
 train/validation/test partitions are provided in [benchmarks/](benchmarks/).
 Its README describes the fields and source attribution. Encoder features must
 be prepared separately, as described in the training instructions.
-
-Numerical results for the manuscript and Supporting Information are available
-in [analysis_results/](analysis_results/), including retrieval metrics, response
-organization analyses, case-specific ranks, and model-selection records.
 
 The original software is released under the [MIT License](LICENSE). Third-party
 data and encoder assets retain their respective terms.
