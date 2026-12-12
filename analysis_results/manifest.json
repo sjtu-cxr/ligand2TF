@@ -1,7 +1,7 @@
 {
   "description": "Supplementary results and configuration records for the manuscript",
   "output_sha256": {
-    "README.md": "8ed9b93a2e951d0f2703970a7e0890786f45a4ba90e6bed69677924786af6a46",
+    "README.md": "c80dcffb6245a86f15e14ce232e89be2240be626dadc63f5f6cc805f58dabcaa",
     "benchmark_composition.tsv": "06459c944ffad318585389547277bc4932725953c0d84b8ed07f28c64d3b025d",
     "case_rank_comparison.tsv": "d72f62d1f0c1da09540e8dcbb4f4626d541a24d1aa2bd1c52b1afc0f7b70c9ee",
     "channel_fold_metrics.tsv": "7ed065d3cf9d4e98ed2233f9d3a6ad85e846ff942a6f4802897f419f0329ea1a",
