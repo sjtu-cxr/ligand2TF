@@ -25,15 +25,15 @@ class _Projection(nn.Module):
 
 
 class UnifiedDStar(nn.Module):
-    """Dual encoder supporting the prespecified Architecture A and B variants."""
+    """Dual encoder with gated fingerprint and protein residuals."""
 
     def __init__(
         self,
-        architecture: str,
+        architecture: str = "B",
         molformer_dim: int = 768,
         ecfp_dim: int = 2048,
         ion_dim: int = 10,
-        esm_dim: int = 640,
+        esm_dim: int = 1280,
         hidden_dim: int = 256,
         contrast_dim: int = 128,
         dropout: float = 0.1,
@@ -41,8 +41,8 @@ class UnifiedDStar(nn.Module):
         residual_gate_init: float = -3.0,
     ) -> None:
         super().__init__()
-        if architecture not in {"A", "B"}:
-            raise ValueError("architecture must be 'A' or 'B'")
+        if architecture != "B":
+            raise ValueError("architecture must be 'B'")
         dimensions = {
             "molformer_dim": molformer_dim,
             "ecfp_dim": ecfp_dim,
@@ -76,20 +76,19 @@ class UnifiedDStar(nn.Module):
         self.ion_projection = _Projection(ion_dim, *projection_args)
         self.protein_projection = _Projection(esm_dim, *projection_args)
 
-        if architecture == "B":
-            self.ligand_residual_gate = nn.Parameter(
-                torch.tensor(residual_gate, dtype=torch.float32)
-            )
-            self.protein_residual_gate = nn.Parameter(
-                torch.tensor(residual_gate, dtype=torch.float32)
-            )
-            self.protein_residual_adapter = nn.Sequential(
-                nn.LayerNorm(esm_dim),
-                nn.Linear(esm_dim, hidden_dim),
-                nn.GELU(),
-                nn.Dropout(float(dropout)),
-                nn.Linear(hidden_dim, esm_dim),
-            )
+        self.ligand_residual_gate = nn.Parameter(
+            torch.tensor(residual_gate, dtype=torch.float32)
+        )
+        self.protein_residual_gate = nn.Parameter(
+            torch.tensor(residual_gate, dtype=torch.float32)
+        )
+        self.protein_residual_adapter = nn.Sequential(
+            nn.LayerNorm(esm_dim),
+            nn.Linear(esm_dim, hidden_dim),
+            nn.GELU(),
+            nn.Dropout(float(dropout)),
+            nn.Linear(hidden_dim, esm_dim),
+        )
 
         self.logit_scale = nn.Parameter(
             torch.tensor(math.log(1.0 / temperature), dtype=torch.float32)
@@ -153,19 +152,10 @@ class UnifiedDStar(nn.Module):
         finite_ecfp = self._finite_or_zero(ecfp)
         finite_ion_features = self._finite_or_zero(ion_features)
 
-        if self.architecture == "A":
-            regular = self.ecfp_projection(finite_ecfp)
-            valid_molformer = torch.isfinite(molformer).all(dim=1) & (molformer != 0).any(dim=1)
-            if bool(valid_molformer.any()):
-                regular = regular.clone()
-                regular[valid_molformer] = self.molformer_projection(
-                    finite_molformer[valid_molformer]
-                )
-        else:
-            regular = self.molformer_projection(finite_molformer)
-            regular = regular + torch.sigmoid(self.ligand_residual_gate) * self.ecfp_projection(
-                finite_ecfp
-            )
+        regular = self.molformer_projection(finite_molformer)
+        regular = regular + torch.sigmoid(self.ligand_residual_gate) * self.ecfp_projection(
+            finite_ecfp
+        )
 
         ion = self.ion_projection(finite_ion_features)
         combined = torch.where(ion_mask.unsqueeze(1), ion, regular)
@@ -174,10 +164,9 @@ class UnifiedDStar(nn.Module):
     def encode_protein(self, esm: torch.Tensor) -> torch.Tensor:
         self._validate_matrix(esm, "esm", None, self.esm_dim)
         esm = self._finite_or_zero(esm)
-        if self.architecture == "B":
-            esm = esm + torch.sigmoid(self.protein_residual_gate) * self.protein_residual_adapter(
-                esm
-            )
+        esm = esm + torch.sigmoid(self.protein_residual_gate) * self.protein_residual_adapter(
+            esm
+        )
         return F.normalize(self.protein_projection(esm), dim=-1)
 
     def score(self, ligand_z: torch.Tensor, protein_z: torch.Tensor) -> torch.Tensor:

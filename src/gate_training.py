@@ -10,7 +10,7 @@ import pandas as pd
 import torch
 from src.grouped_validation import atomic_split_units, grouped_meta_fold
 from src.candidate_gated_top10 import CandidateGatedCorrection, gated_correction_regularization, weighted_pairwise_loss
-from src.transfer_distilled_residual import sample_candidate_mask
+from src.ranking_features import sample_candidate_mask
 from src.unified_bscd_residual import FEATURE_NAMES
 from src.unified_dstar_ensemble import SUPPORTED_SEEDS, rank_descending
 

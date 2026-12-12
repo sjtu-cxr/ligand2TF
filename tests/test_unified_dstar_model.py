@@ -18,10 +18,8 @@ def inputs():
     }
 
 
-@pytest.mark.parametrize("architecture", ["A", "B"])
-def test_shape_and_unit_norm_contract(architecture, inputs):
+def test_shape_and_unit_norm_contract(inputs):
     model = UnifiedDStar(
-        architecture,
         molformer_dim=6,
         ecfp_dim=9,
         ion_dim=4,
@@ -47,7 +45,6 @@ def test_shape_and_unit_norm_contract(architecture, inputs):
 
 def test_score_has_pairwise_shape_and_learned_temperature(inputs):
     model = UnifiedDStar(
-        "A",
         molformer_dim=6,
         ecfp_dim=9,
         ion_dim=4,
@@ -73,7 +70,6 @@ def test_score_has_pairwise_shape_and_learned_temperature(inputs):
 
 def test_extreme_logit_scale_has_finite_forward_and_backward():
     model = UnifiedDStar(
-        "A",
         molformer_dim=3,
         ecfp_dim=4,
         ion_dim=2,
@@ -97,59 +93,29 @@ def test_extreme_logit_scale_has_finite_forward_and_backward():
 @pytest.mark.parametrize("temperature_init", [float("nan"), float("inf"), float("-inf")])
 def test_nonfinite_temperature_init_fails(temperature_init):
     with pytest.raises(ValueError, match="temperature_init must be finite and positive"):
-        UnifiedDStar("A", temperature_init=temperature_init)
+        UnifiedDStar(temperature_init=temperature_init)
 
 
 @pytest.mark.parametrize("residual_gate_init", [float("nan"), float("inf"), float("-inf")])
 def test_nonfinite_residual_gate_init_fails(residual_gate_init):
     with pytest.raises(ValueError, match="residual_gate_init must be finite"):
-        UnifiedDStar("B", residual_gate_init=residual_gate_init)
+        UnifiedDStar(residual_gate_init=residual_gate_init)
 
 
-def test_architecture_b_has_no_geometry_parameters():
-    model = UnifiedDStar("B")
-
-    assert all("geom" not in name.lower() for name, _ in model.named_parameters())
+def test_default_encoder_uses_benchmark_dimensions():
+    model = UnifiedDStar()
+    assert model.esm_dim == 1280
+    assert model.protein_projection.net[0].in_features == 1280
 
 
 def test_unknown_architecture_fails():
-    with pytest.raises(ValueError, match="architecture must be 'A' or 'B'"):
-        UnifiedDStar("C")
+    with pytest.raises(ValueError, match="architecture must be"):
+        UnifiedDStar("unknown")
 
 
-def test_architecture_a_uses_ecfp_fallback_and_ion_override():
-    torch.manual_seed(3)
-    model = UnifiedDStar(
-        "A",
-        molformer_dim=3,
-        ecfp_dim=4,
-        ion_dim=2,
-        esm_dim=5,
-        hidden_dim=7,
-        contrast_dim=3,
-        dropout=0.0,
-    )
-    model.eval()
-    molformer = torch.tensor(
-        [[0.0, 0.0, 0.0], [float("nan"), 1.0, 2.0], [1.0, 2.0, 3.0]]
-    )
-    ecfp = torch.randn(3, 4)
-    ion_features = torch.randn(3, 2)
-    ion_mask = torch.tensor([False, False, True])
-
-    ligand_z = model.encode_ligand(molformer, ecfp, ion_features, ion_mask)
-    expected_ecfp = torch.nn.functional.normalize(model.ecfp_projection(ecfp[:2]), dim=-1)
-    expected_ion = torch.nn.functional.normalize(model.ion_projection(ion_features[2:]), dim=-1)
-
-    torch.testing.assert_close(ligand_z[:2], expected_ecfp)
-    torch.testing.assert_close(ligand_z[2:], expected_ion)
-    assert torch.isfinite(ligand_z).all()
-
-
-def test_architecture_b_matches_exact_gated_formula_in_eval_mode():
+def test_encoder_matches_exact_gated_formula_in_eval_mode():
     torch.manual_seed(11)
     model = UnifiedDStar(
-        "B",
         molformer_dim=3,
         ecfp_dim=4,
         ion_dim=2,
@@ -199,10 +165,9 @@ def test_architecture_b_matches_exact_gated_formula_in_eval_mode():
     assert torch.isfinite(protein_z).all()
 
 
-def test_architecture_b_ion_path_overrides_regular_ligand_path():
+def test_encoder_ion_path_overrides_regular_ligand_path():
     torch.manual_seed(13)
     model = UnifiedDStar(
-        "B",
         molformer_dim=3,
         ecfp_dim=4,
         ion_dim=2,
@@ -227,9 +192,8 @@ def test_architecture_b_ion_path_overrides_regular_ligand_path():
     assert torch.isfinite(ligand_z).all()
 
 
-def test_architecture_b_gates_exist_and_both_residual_paths_get_gradients(inputs):
+def test_encoder_gates_exist_and_both_residual_paths_get_gradients(inputs):
     model = UnifiedDStar(
-        "B",
         molformer_dim=6,
         ecfp_dim=9,
         ion_dim=4,
@@ -273,13 +237,9 @@ def test_architecture_b_gates_exist_and_both_residual_paths_get_gradients(inputs
     )
 
 
-@pytest.mark.parametrize("architecture", ["A", "B"])
-def test_masked_nonfinite_placeholders_keep_outputs_and_parameter_gradients_finite(
-    architecture,
-):
+def test_masked_nonfinite_placeholders_keep_outputs_and_parameter_gradients_finite():
     torch.manual_seed(17)
     model = UnifiedDStar(
-        architecture,
         molformer_dim=3,
         ecfp_dim=4,
         ion_dim=2,
@@ -358,7 +318,6 @@ def test_masked_nonfinite_placeholders_keep_outputs_and_parameter_gradients_fini
 )
 def test_invalid_input_shapes_fail(method, arguments, message):
     model = UnifiedDStar(
-        "A",
         molformer_dim=6,
         ecfp_dim=9,
         ion_dim=4,

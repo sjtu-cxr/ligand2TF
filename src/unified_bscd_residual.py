@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
 
 import numpy as np
 
-from src.transfer_distilled_residual import (
+from src.ranking_features import (
     _rank_percentiles,
     _support_matrix,
     _top10_overlap,
@@ -26,80 +25,6 @@ FEATURE_NAMES = tuple(
     + [f"{name}_B_SCD_top10_overlap" for name in CHANNELS[:-1]]
 )
 FEATURE_INDEX = {name: index for index, name in enumerate(FEATURE_NAMES)}
-
-
-def require_finite_matrix(values: object, name: str) -> np.ndarray:
-    """Return ``values`` as a nonempty finite real-valued 2D matrix."""
-
-    try:
-        raw = np.asarray(values)
-        if not np.issubdtype(raw.dtype, np.number) or np.issubdtype(
-            raw.dtype, np.complexfloating
-        ):
-            raise ValueError
-        matrix = np.asarray(raw, dtype=np.float64)
-    except (TypeError, ValueError) as error:
-        raise ValueError(f"{name} must be a nonempty finite 2D matrix") from error
-    if matrix.ndim != 2 or not all(matrix.shape) or not np.isfinite(matrix).all():
-        raise ValueError(f"{name} must be a nonempty finite 2D matrix")
-    return matrix
-
-
-def eligible_residual_configs(configs: Sequence[Any]) -> tuple[Any, ...]:
-    """Select the frozen residual configurations that use no distillation."""
-
-    selected = tuple(config for config in configs if config.lambda_distill == 0.0)
-    if not selected:
-        raise ValueError("zero-distillation residual grid is empty")
-    return selected
-
-
-def fuse_bscd_residual(
-    backbone: object, residual: object | None
-) -> np.ndarray:
-    """Add a residual correction, or return an exact copy of the backbone."""
-
-    base = require_finite_matrix(backbone, "B_SCD")
-    if residual is None:
-        return base.copy()
-    correction = require_finite_matrix(residual, "residual")
-    if correction.shape != base.shape:
-        raise ValueError("residual and B_SCD shapes differ")
-    with np.errstate(over="ignore", invalid="ignore"):
-        fused = base + correction
-    if not np.isfinite(fused).all():
-        raise ValueError("fused B_SCD residual scores must be finite")
-    return fused
-
-
-def residual_magnitude_summary(residual: object) -> dict[str, float]:
-    """Summarize the magnitude of a finite residual correction matrix."""
-
-    correction = require_finite_matrix(residual, "residual")
-    absolute = np.abs(correction)
-    maximum = float(np.max(absolute))
-    if maximum == 0.0:
-        return {
-            "mean_abs": 0.0,
-            "median_abs": 0.0,
-            "p95_abs": 0.0,
-            "p99_abs": 0.0,
-            "max_abs": 0.0,
-            "rms": 0.0,
-        }
-    scaled = absolute / maximum
-
-    def restore_scale(value: float) -> float:
-        return maximum * min(float(value), 1.0)
-
-    return {
-        "mean_abs": restore_scale(np.mean(scaled)),
-        "median_abs": restore_scale(np.median(scaled)),
-        "p95_abs": restore_scale(np.percentile(scaled, 95)),
-        "p99_abs": restore_scale(np.percentile(scaled, 99)),
-        "max_abs": maximum,
-        "rms": restore_scale(np.sqrt(np.mean(np.square(scaled)))),
-    }
 
 
 def _score_matrices(scores: object) -> dict[str, np.ndarray]:
@@ -248,15 +173,3 @@ def build_bscd_residual_features(
     if not np.isfinite(features).all():
         raise ValueError("B_SCD residual features must be finite float32 values")
     return features
-
-
-__all__ = [
-    "CHANNELS",
-    "FEATURE_INDEX",
-    "FEATURE_NAMES",
-    "build_bscd_residual_features",
-    "eligible_residual_configs",
-    "fuse_bscd_residual",
-    "require_finite_matrix",
-    "residual_magnitude_summary",
-]

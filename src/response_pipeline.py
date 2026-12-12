@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
-from numbers import Real
+from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
 import pandas as pd
 from src.benchmark_agnostic_transfer import transfer_first_auto, witness_availability
-from src.transfer_distilled_residual import _robust_z, calibrated_dstar_fallback
-from src.structure_response_transfer import CompactStructureSimilarity, combine_transfer_scores
+from src.ranking_features import _robust_z, calibrated_dstar_fallback
 from src.unified_bscd_residual import FEATURE_NAMES, build_bscd_residual_features
-from src.unified_chemical_transfer import FINGERPRINT_NAMES, chemical_transfer_scores
-from src.unified_random_edge_full_baselines import candidate_hash_tie_scores
+from src.unified_chemical_transfer import _edge_pairs, chemical_transfer_scores
+from src.unified_dstar_ensemble import candidate_hash_tie_scores
 
 def _label_matrix(relevant, candidates):
     # Labels are optional for prediction; never used to construct evidence.
@@ -95,78 +93,6 @@ class FoldEvidenceSource:
 
 
 @dataclass(frozen=True)
-class DStarSeedOverride:
-    """Three raw D* seed rows aligned to each episode's active library."""
-
-    split: str
-    fold: int
-    stage: str
-    query_ids: tuple[str, ...]
-    candidate_hashes: tuple[tuple[str, ...], ...]
-    scores: tuple[np.ndarray, ...]
-
-    def __post_init__(self) -> None:
-        queries = tuple(map(str, self.query_ids))
-        candidates = tuple(tuple(map(str, values)) for values in self.candidate_hashes)
-        if not queries or len(queries) != len(set(queries)):
-            raise ValueError("override query IDs must be nonempty and unique")
-        if len(candidates) != len(queries) or len(self.scores) != len(queries):
-            raise ValueError("override episode inventory must align")
-        owned = []
-        for hashes, raw in zip(candidates, self.scores, strict=True):
-            values = np.array(raw, dtype=np.float64, copy=True, order="C")
-            if (
-                not hashes
-                or len(hashes) != len(set(hashes))
-                or values.shape != (3, len(hashes))
-                or not np.isfinite(values).all()
-            ):
-                raise ValueError("override scores must be finite three-seed active rows")
-            values.setflags(write=False)
-            owned.append(values)
-        object.__setattr__(self, "query_ids", queries)
-        object.__setattr__(self, "candidate_hashes", candidates)
-        object.__setattr__(self, "scores", tuple(owned))
-
-
-def apply_dstar_seed_override(
-    source: FoldEvidenceSource, override: DStarSeedOverride
-) -> FoldEvidenceSource:
-    """Replace raw D* only after strict fold/episode/active-library alignment."""
-
-    if not isinstance(source, FoldEvidenceSource) or not isinstance(
-        override, DStarSeedOverride
-    ):
-        raise TypeError("source and Dstar override have invalid types")
-    if (override.split, override.fold, override.stage) != (
-        source.split,
-        source.fold,
-        source.stage,
-    ):
-        raise ValueError("Dstar override split/fold/stage identity mismatch")
-    if override.query_ids != source.query_ids:
-        raise ValueError("Dstar override query identity or order mismatch")
-    expected_shape = (
-        3,
-        len(source.query_ids),
-        len(source.candidate_hashes),
-    )
-    raw = np.asarray(source.dstar_seed_scores)
-    if raw.shape != expected_shape or not np.issubdtype(raw.dtype, np.number):
-        raise ValueError("canonical Dstar seed source is misaligned")
-    replaced = np.array(raw, dtype=np.float64, copy=True, order="C")
-    for row, (hashes, scores) in enumerate(
-        zip(override.candidate_hashes, override.scores, strict=True)
-    ):
-        active = np.flatnonzero(~source.exclusion_masks[row])
-        expected = tuple(source.candidate_hashes[index] for index in active)
-        if hashes != expected:
-            raise ValueError("Dstar override active candidate identity or order mismatch")
-        replaced[:, row, active] = scores
-    return replace(source, dstar_seed_scores=replaced)
-
-
-@dataclass(frozen=True)
 class ActiveRandomFrameworkRow:
     candidate_indexes: np.ndarray
     candidate_hashes: tuple[str, ...]
@@ -208,19 +134,6 @@ class RandomFrameworkInputs:
     response_supported: np.ndarray
 
 
-def _edge_pairs(fit_edges) -> tuple[tuple[str, str], ...]:
-    if isinstance(fit_edges, pd.DataFrame):
-        required = {"ligand_key", "sequence_md5"}
-        if not required <= set(fit_edges.columns):
-            raise ValueError("fit_edges lacks ligand_key or sequence_md5")
-        records = fit_edges[["ligand_key", "sequence_md5"]].itertuples(
-            index=False, name=None
-        )
-    else:
-        records = fit_edges
-    return tuple(sorted({(str(ligand), str(candidate)) for ligand, candidate in records}))
-
-
 def _similarity_value(similarity: Mapping, left: str, right: str) -> float | None:
     if isinstance(similarity, CompactSequenceSimilarity):
         return similarity.similarity(left, right)
@@ -236,12 +149,6 @@ def _similarity_value(similarity: Mapping, left: str, right: str) -> float | Non
             if np.isfinite(number) and number > 0.0:
                 values.append(number)
     return max(values) if values else None
-
-
-def _chemical_tables(chemical_similarity: Mapping) -> Mapping[str, Mapping]:
-    if set(chemical_similarity) == set(FINGERPRINT_NAMES):
-        return chemical_similarity
-    return {name: chemical_similarity for name in FINGERPRINT_NAMES}
 
 
 def build_query_evidence(
@@ -279,7 +186,7 @@ def build_query_evidence(
         query_ids=(query,),
         candidate_hashes=candidates,
         fit_edges=pairs,
-        similarity_tables=_chemical_tables(chemical_similarity),
+        similarity_tables={"morgan_r2": chemical_similarity.get("morgan_r2", chemical_similarity)},
     )
     c_scores = np.asarray(chemical.scores["morgan"][0], dtype=np.float64)
     c_witness = np.asarray(chemical.available[0], dtype=bool)
@@ -322,7 +229,7 @@ def build_active_row(
     labels=None,
     build_features: bool = True,
 ):
-    """Apply R_fit, then calibrate, route, and build Random-edge features."""
+    """Exclude known responders before computing per-query features."""
 
     candidates = tuple(map(str, candidate_hashes))
     if not candidates or len(candidates) != len(set(candidates)):
@@ -382,8 +289,7 @@ def build_active_row(
     if build_features:
         features = build_bscd_residual_features(
             scores=scores,
-            # The frozen Random-edge feature protocol consumes the three raw Dstar
-            # seed matrices; only their ensemble mean is calibrated as a channel.
+            # The correction uses per-seed ranks and the calibrated ensemble mean.
             dstar_seed_scores=active_seeds[:, None, :],
             s_available=s_available,
             c_available=c_available,
@@ -414,98 +320,13 @@ def build_active_row(
     )
 
 
-def protein_transfer_raw(
-    variant,
-    responders,
-    candidate_hashes,
-    active_mask,
-    sequence_similarity,
-    structure_similarity,
-    structure_weight,
-):
-    """Select raw sequence, structure, or calibrated joint transfer scores."""
-
-    if variant not in {"sequence", "structure", "joint"}:
-        raise ValueError(f"unknown protein transfer variant: {variant}")
-    if variant == "structure":
-        if structure_similarity is None:
-            raise ValueError("structure similarity is required for structural transfer")
-        return structure_similarity.nearest(responders)
-    if variant == "joint":
-        _validate_structure_weight(structure_weight)
-    if sequence_similarity is None or not callable(
-        getattr(sequence_similarity, "nearest", None)
-    ):
-        raise ValueError("sequence similarity is required for sequence transfer")
-    sequence = sequence_similarity.nearest(responders)
-    if variant == "sequence":
-        return sequence
-    if structure_similarity is None:
-        raise ValueError("structure similarity is required for structural transfer")
-    structural = structure_similarity.nearest(responders)
-    if variant == "structure":
-        return structural
-    return combine_transfer_scores(
-        sequence,
-        structural,
-        active_mask=active_mask,
-        candidate_hashes=candidate_hashes,
-        structure_weight=structure_weight,
-    )
-
-
-def _validate_structure_weight(structure_weight) -> None:
-    if (
-        isinstance(structure_weight, bool)
-        or not isinstance(structure_weight, Real)
-        or float(structure_weight) not in {0.25, 0.5, 0.75, 1.0}
-    ):
-        raise ValueError("structure weight is outside the frozen grid")
-
-
-def _align_structure_similarity(
-    structure_similarity: CompactStructureSimilarity,
-    candidate_hashes: tuple[str, ...],
-    fold_responders: tuple[str, ...],
-) -> CompactStructureSimilarity:
-    cache_candidates = structure_similarity.candidate_hashes
-    if not candidate_hashes or len(candidate_hashes) != len(set(candidate_hashes)):
-        raise ValueError("structure candidate hashes must be unique and nonempty")
-    if (
-        len(cache_candidates) != len(candidate_hashes)
-        or set(cache_candidates) != set(candidate_hashes)
-    ):
-        raise ValueError(
-            "structure similarity candidate set does not exactly match fold candidates"
-        )
-    missing = sorted(set(fold_responders).difference(structure_similarity.responder_hashes))
-    if missing:
-        raise ValueError(f"fold-local responder is absent from structure cache: {missing[0]}")
-    if cache_candidates == candidate_hashes:
-        return structure_similarity
-    cache_index = {value: index for index, value in enumerate(cache_candidates)}
-    row_indexes = [cache_index[value] for value in candidate_hashes]
-    return CompactStructureSimilarity(
-        candidate_hashes,
-        structure_similarity.responder_hashes,
-        structure_similarity.scores[row_indexes],
-    )
-
-
 def build_random_framework_inputs(
     source: FoldEvidenceSource,
     *,
     beta: float = 0.5,
     build_features: bool = True,
-    protein_transfer_variant: str = "sequence",
-    structure_similarity: CompactStructureSimilarity | None = None,
-    structure_weight: float = 1.0,
-    dstar_seed_override: DStarSeedOverride | None = None,
 ) -> RandomFrameworkInputs:
-    """Construct common fold-local evidence and Random-edge residual inputs."""
-
-    if dstar_seed_override is not None:
-        source = apply_dstar_seed_override(source, dstar_seed_override)
+    """Build fold-local evidence and ranking features for each active library."""
 
     queries, candidates = source.query_ids, source.candidate_hashes
     shape = (len(queries), len(candidates))
@@ -515,54 +336,18 @@ def build_random_framework_inputs(
         or source.dstar_seed_scores.shape != (3, *shape)
     ):
         raise ValueError("fold source arrays are misaligned")
-    if protein_transfer_variant not in {"sequence", "structure", "joint"}:
-        raise ValueError(
-            f"unknown protein transfer variant: {protein_transfer_variant}"
-        )
-    if protein_transfer_variant != "sequence" and structure_similarity is None:
-        raise ValueError("structure similarity is required for structural transfer")
-    if protein_transfer_variant == "joint":
-        _validate_structure_weight(structure_weight)
-    sequence_similarity = None
-    if protein_transfer_variant in {"sequence", "joint"}:
-        sequence_similarity = _load_sequence_similarity(source)
-        if sequence_similarity is None or not callable(
-            getattr(sequence_similarity, "nearest", None)
-        ):
-            raise ValueError("sequence similarity is required for sequence transfer")
-        if tuple(sequence_similarity.candidate_hashes) != candidates:
-            raise ValueError("similarity source candidate order is misaligned")
+    sequence_similarity = _load_sequence_similarity(source)
     pairs = _edge_pairs(source.fit_edges)
     responders_by_ligand: dict[str, list[str]] = {}
     for ligand, candidate in pairs:
         responders_by_ligand.setdefault(ligand, []).append(candidate)
-    if protein_transfer_variant != "sequence":
-        if not isinstance(structure_similarity, CompactStructureSimilarity):
-            raise ValueError("structure similarity must be a compact structure cache")
-        structure_similarity = _align_structure_similarity(
-            structure_similarity,
-            candidates,
-            tuple(candidate for _, candidate in pairs),
-        )
-    # Preserve the established Random-edge MMseqs materialization precision so
-    # tied values and therefore candidate-hash rank percentiles reproduce it.
+    # Keep MMseqs scores in float32 to preserve ties before calibration.
     s_raw = np.zeros(shape, dtype=np.float32)
     s_witness = np.zeros(shape, dtype=bool)
     for row, query in enumerate(queries):
         responders = tuple(responders_by_ligand.get(query, ()))
         if responders:
-            if protein_transfer_variant == "sequence":
-                s_raw[row] = sequence_similarity.nearest(responders)
-            else:
-                s_raw[row] = protein_transfer_raw(
-                    protein_transfer_variant,
-                    responders,
-                    candidates,
-                    ~source.exclusion_masks[row],
-                    sequence_similarity,
-                    structure_similarity,
-                    structure_weight,
-                )
+            s_raw[row] = sequence_similarity.nearest(responders)
             s_witness[row] = True
     chemical = chemical_transfer_scores(
         query_ids=queries, candidate_hashes=candidates, fit_edges=source.fit_edges
@@ -624,7 +409,6 @@ def _pure_transfer_scores(raw: np.ndarray, candidate_hashes: Sequence[str]) -> n
         available = np.isfinite(values[row])
         if not np.any(available):
             values[row] = tie
-    from src.transfer_distilled_residual import _robust_z
 
     calibrated = _robust_z(values)
     for row in range(values.shape[0]):

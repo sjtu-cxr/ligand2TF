@@ -9,10 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from rdkit import Chem, DataStructs
-from rdkit.Chem import AllChem, MACCSkeys
-
-
-FINGERPRINT_NAMES = ("morgan_r2", "morgan_r3", "maccs", "rdkit")
+from rdkit.Chem import rdFingerprintGenerator
 
 
 @dataclass(frozen=True)
@@ -41,57 +38,6 @@ def select_configuration(rows: Sequence[Mapping[str, object]]) -> dict[str, obje
     )
 
 
-def screen_variants(rows: Sequence[Mapping[str, object]]) -> tuple[str, ...]:
-    """Apply the frozen Stage 1 competitiveness and no-collapse rule."""
-
-    grouped: dict[str, list[Mapping[str, object]]] = defaultdict(list)
-    for row in rows:
-        grouped[str(row["variant"])].append(row)
-    retained = []
-    for variant, records in sorted(grouped.items()):
-        if len({str(record["split"]) for record in records}) != 2:
-            raise ValueError("each variant requires both evaluated splits")
-        competitive = any(
-            float(record["delta_hit_at_10"]) >= 0.0
-            and float(record["delta_hit_at_50"]) >= 0.0
-            for record in records
-        )
-        no_collapse = all(
-            float(record["delta_hit_at_10"]) >= -0.01
-            and float(record["delta_hit_at_50"]) >= -0.02
-            for record in records
-        )
-        if competitive and no_collapse:
-            retained.append(variant)
-    return tuple(retained)
-
-
-def comparison_deltas(summary: pd.DataFrame) -> list[dict[str, object]]:
-    """Compare proposed summary rows with each split's current backbone."""
-
-    required = {"split", "variant", "hit@10", "hit@50", "mrr"}
-    if not required <= set(summary.columns):
-        raise ValueError("summary lacks comparison columns")
-    current = summary.loc[summary["variant"].eq("current_backbone")]
-    if current["split"].duplicated().any():
-        raise ValueError("current backbone must be unique within each split")
-    current_by_split = current.set_index("split")
-    rows = []
-    for _, record in summary.loc[~summary["variant"].eq("current_backbone")].iterrows():
-        split = str(record["split"])
-        if split not in current_by_split.index:
-            raise ValueError(f"current backbone missing split {split}")
-        baseline = current_by_split.loc[split]
-        rows.append({
-            "split": split,
-            "variant": str(record["variant"]),
-            "delta_hit_at_10": round(float(record["hit@10"] - baseline["hit@10"]), 12),
-            "delta_hit_at_50": round(float(record["hit@50"] - baseline["hit@50"]), 12),
-            "delta_mrr": round(float(record["mrr"] - baseline["mrr"]), 12),
-        })
-    return rows
-
-
 def _edge_pairs(fit_edges) -> tuple[tuple[str, str], ...]:
     if isinstance(fit_edges, pd.DataFrame):
         required = {"ligand_key", "sequence_md5"}
@@ -108,40 +54,23 @@ def _edge_pairs(fit_edges) -> tuple[tuple[str, str], ...]:
     return pairs
 
 
-def _fingerprints(ligands: Sequence[str]):
-    output: dict[str, dict[str, object | None]] = {
-        name: {} for name in FINGERPRINT_NAMES
+def _morgan_similarities(queries, ligands):
+    """Compute Tanimoto similarity for pairs with two valid Morgan fingerprints."""
+    generator = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
+    fingerprints = {}
+    for ligand in sorted(ligands):
+        if ligand.startswith("ion:"):
+            continue
+        molecule = Chem.MolFromSmiles(ligand)
+        if molecule is not None:
+            fingerprints[ligand] = generator.GetFingerprint(molecule)
+    return {
+        (query, ligand): float(DataStructs.TanimotoSimilarity(
+            fingerprints[query], fingerprints[ligand]
+        ))
+        for query in set(queries).intersection(fingerprints)
+        for ligand in ligands.intersection(fingerprints)
     }
-    for ligand in ligands:
-        molecule = None if str(ligand).startswith("ion:") else Chem.MolFromSmiles(str(ligand))
-        output["morgan_r2"][ligand] = (
-            None if molecule is None else AllChem.GetMorganFingerprintAsBitVect(molecule, 2, nBits=2048)
-        )
-        output["morgan_r3"][ligand] = (
-            None if molecule is None else AllChem.GetMorganFingerprintAsBitVect(molecule, 3, nBits=2048)
-        )
-        output["maccs"][ligand] = None if molecule is None else MACCSkeys.GenMACCSKeys(molecule)
-        output["rdkit"][ligand] = None if molecule is None else Chem.RDKFingerprint(molecule)
-    return output
-
-
-def _rdkit_similarity_tables(ligands: Sequence[str]):
-    fingerprints = _fingerprints(ligands)
-    tables: dict[str, dict[tuple[str, str], float]] = {
-        name: {} for name in FINGERPRINT_NAMES
-    }
-    for name, cache in fingerprints.items():
-        for left in ligands:
-            left_fp = cache[left]
-            if left_fp is None:
-                continue
-            for right in ligands:
-                right_fp = cache[right]
-                if right_fp is not None:
-                    tables[name][(left, right)] = float(
-                        DataStructs.TanimotoSimilarity(left_fp, right_fp)
-                    )
-    return tables
 
 
 def chemical_transfer_scores(
@@ -151,7 +80,7 @@ def chemical_transfer_scores(
     fit_edges: pd.DataFrame | Sequence[tuple[str, str]],
     similarity_tables: Mapping[str, Mapping[tuple[str, str], float]] | None = None,
 ) -> ChemicalTransferResult:
-    """Score direct candidate response memory with Morgan or four fingerprints."""
+    """Score each candidate by its most similar documented ligand."""
 
     queries = tuple(map(str, query_ids))
     candidates = tuple(map(str, candidate_hashes))
@@ -166,48 +95,34 @@ def chemical_transfer_scores(
     for ligand, candidate in pairs:
         histories[candidate].append(ligand)
     if similarity_tables is None:
-        universe = tuple(sorted(set(queries) | {ligand for ligand, _ in pairs}))
-        tables = _rdkit_similarity_tables(universe)
+        # Include each query itself to identify queries with valid fingerprints
+        # even when no historical ligand has a parseable structure.
+        ligands = set(queries) | {ligand for ligand, _ in pairs}
+        similarities = _morgan_similarities(queries, ligands)
     else:
-        if set(similarity_tables) != set(FINGERPRINT_NAMES):
-            raise ValueError(f"similarity tables must be {FINGERPRINT_NAMES}")
-        tables = {name: dict(similarity_tables[name]) for name in FINGERPRINT_NAMES}
+        if set(similarity_tables) != {"morgan_r2"}:
+            raise ValueError("expected a Morgan radius-2 similarity table")
+        similarities = similarity_tables["morgan_r2"]
 
-    per_fp = {
-        name: np.zeros((len(queries), len(candidates)), dtype=np.float64)
-        for name in FINGERPRINT_NAMES
-    }
-    available = np.zeros((len(queries), len(candidates)), dtype=bool)
-    counts = np.zeros((len(queries), len(candidates)), dtype=np.int32)
-    for query_index, query in enumerate(queries):
-        query_known = any(any(left == query for left, _ in table) for table in tables.values())
-        if not query_known:
+    known_queries = {left for left, _ in similarities}
+    shape = (len(queries), len(candidates))
+    scores = np.zeros(shape, dtype=np.float64)
+    available = np.zeros(shape, dtype=bool)
+    counts = np.zeros(shape, dtype=np.int32)
+    for row, query in enumerate(queries):
+        if query not in known_queries:
             continue
-        for candidate, support_ligands in histories.items():
-            nonself = [ligand for ligand in support_ligands if ligand != query]
-            if not nonself:
+        for candidate, history in histories.items():
+            others = [ligand for ligand in history if ligand != query]
+            if not others:
                 continue
             column = candidate_index[candidate]
-            available[query_index, column] = True
-            usable = [
-                ligand
-                for ligand in nonself
-                if any((query, ligand) in tables[name] for name in FINGERPRINT_NAMES)
-            ]
-            if not usable:
-                continue
-            counts[query_index, column] = len(usable)
-            for name in FINGERPRINT_NAMES:
-                values = [
-                    float(tables[name][(query, ligand)])
-                    for ligand in usable
-                    if (query, ligand) in tables[name]
-                ]
-                if values:
-                    per_fp[name][query_index, column] = max(values)
-    multifp = np.mean(np.stack([per_fp[name] for name in FINGERPRINT_NAMES]), axis=0)
+            # History determines availability, including histories with no usable fingerprint.
+            available[row, column] = True
+            values = [float(similarities[query, ligand]) for ligand in others
+                      if (query, ligand) in similarities]
+            counts[row, column] = len(values)
+            scores[row, column] = max(values, default=0.0)
     return ChemicalTransferResult(
-        scores={"morgan": per_fp["morgan_r2"], "multifp": multifp},
-        available=available,
-        witness_counts=counts,
+        scores={"morgan": scores}, available=available, witness_counts=counts
     )

@@ -1,4 +1,4 @@
-"""Strict data and feature-cache contracts for the unified D* baseline."""
+"""Read benchmark folds and feature inputs for the dual encoder."""
 
 from __future__ import annotations
 
@@ -152,10 +152,6 @@ def normalize_role_frame(
     return output.reset_index(drop=True)
 
 
-# Backward-compatible private alias for callers outside this module.
-_normalize_role_frame = normalize_role_frame
-
-
 def _validate_edge_uniqueness(frames: dict[str, pd.DataFrame]) -> None:
     combined = pd.concat(
         [frames[role].loc[:, REQUIRED_EDGE_COLUMNS] for role in ROLES],
@@ -196,46 +192,19 @@ def _validate_split_unit_disjoint(frames: dict[str, pd.DataFrame]) -> None:
 def load_fold_frames(
     split_name: str, split_root: str | Path, outer_fold: int
 ) -> FoldFrames:
-    """Load one TF-50 or Ligand-Morgan-0.5 fold into a shared schema."""
+    """Load the three role tables from a published benchmark fold."""
 
-    root = Path(split_root)
-    normalized: dict[str, pd.DataFrame] = {}
-
-    if split_name == "TF-50":
-        source = _read_tsv(root / "outer_edges.tsv")
-        _require_columns(source, ("outer_fold", "split_role"), str(root / "outer_edges.tsv"))
-        selected = source.loc[source["outer_fold"] == str(outer_fold)].copy()
-        observed_roles = set(selected["split_role"].dropna().astype(str))
-        unknown_roles = observed_roles - set(ROLES)
-        if unknown_roles or selected["split_role"].isna().any():
-            raise ValueError(
-                f"TF-50 split_role contains invalid values: {sorted(unknown_roles)!r}"
-            )
-        for role in ROLES:
-            role_frame = selected.loc[selected["split_role"].astype(str) == role].copy()
-            normalized[role] = normalize_role_frame(
-                role_frame,
-                role=role,
-                ligand_source="ligand_key",
-                split_unit_source="split_unit",
-                context=f"TF-50 fold {outer_fold} {role}",
-            )
-    elif split_name == "Ligand-Morgan-0.5":
-        fold_root = root / f"fold_{outer_fold}"
-        for role in ROLES:
-            path = fold_root / f"{role}.tsv"
-            role_frame = _read_tsv(path)
-            normalized[role] = normalize_role_frame(
-                role_frame,
-                role=role,
-                ligand_source="ligand_key_for_c_light",
-                split_unit_source="cluster_id",
-                context=str(path),
-            )
-    else:
-        raise ValueError(
-            "split_name must be 'TF-50' or 'Ligand-Morgan-0.5', "
-            f"got {split_name!r}"
+    if split_name not in {"Random-edge", "TF-50", "Ligand-Morgan-0.5"}:
+        raise ValueError(f"unknown benchmark: {split_name!r}")
+    fold_root = Path(split_root) / f"fold_{outer_fold}"
+    normalized = {}
+    for role in ROLES:
+        path = fold_root / f"{role}.tsv"
+        frame = _read_tsv(path)
+        _require_columns(frame, REQUIRED_EDGE_COLUMNS, str(path))
+        normalized[role] = normalize_role_frame(
+            frame, role=role, ligand_source="ligand_key",
+            split_unit_source="split_unit", context=str(path),
         )
 
     _validate_edge_uniqueness(normalized)
@@ -540,7 +509,7 @@ class FeatureStore:
         *,
         molformer_dim: int = 768,
         ecfp_dim: int = 2048,
-        esm_dim: int = 640,
+        esm_dim: int = 1280,
         missing_ion_policy: str = "error",
     ) -> None:
         if missing_ion_policy not in {"error", "zero"}:

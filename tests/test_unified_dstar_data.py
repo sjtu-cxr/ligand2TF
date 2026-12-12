@@ -47,35 +47,28 @@ def _sequence_md5(sequence):
     return hashlib.md5(sequence.encode()).hexdigest()
 
 
-def _tf_row(role, edge_id, ligand, protein, unit, fold=0, **extra):
+def _edge(role, edge_id, ligand, protein, unit, **extra):
     return {
-        "outer_fold": fold,
-        "split_role": role,
         "edge_id": edge_id,
         "ligand_key": ligand,
         "sequence_md5": protein,
         "split_unit": unit,
-        **extra,
-    }
-
-
-def _morgan_row(role, edge_id, ligand, protein, unit, **extra):
-    return {
         "split_role": role,
-        "edge_id": edge_id,
-        "ligand_key": f"legacy-{ligand}",
-        "ligand_key_for_c_light": ligand,
-        "sequence_md5": protein,
-        "cluster_id": unit,
         **extra,
     }
 
 
-def test_tf_outer_edges_are_filtered_normalized_and_partitioned(tmp_path):
-    _write_tsv(
-        tmp_path / "outer_edges.tsv",
+def _write_fold(root, rows):
+    for role in ("train", "val", "test"):
+        _write_tsv(root / "fold_0" / f"{role}.tsv",
+                   [row for row in rows if row["split_role"] == role])
+
+
+def test_protein_fold_preserves_roles_and_ligand_columns(tmp_path):
+    _write_fold(
+        tmp_path,
         [
-            _tf_row(
+            _edge(
                 "train",
                 "e1",
                 "l1",
@@ -84,10 +77,9 @@ def test_tf_outer_edges_are_filtered_normalized_and_partitioned(tmp_path):
                 canonical_smiles="CC",
                 canonical_ion_label=None,
             ),
-            _tf_row("train", "e2", "l2", "p2", "tf-b"),
-            _tf_row("val", "e3", "l1", "p3", "tf-c"),
-            _tf_row("test", "e4", "l1", "p4", "tf-d"),
-            _tf_row("train", "other", "l9", "p9", "tf-z", fold=1),
+            _edge("train", "e2", "l2", "p2", "tf-b"),
+            _edge("val", "e3", "l1", "p3", "tf-c"),
+            _edge("test", "e4", "l1", "p4", "tf-d"),
         ],
     )
 
@@ -101,12 +93,12 @@ def test_tf_outer_edges_are_filtered_normalized_and_partitioned(tmp_path):
     assert frames.train["split_role"].tolist() == ["train", "train"]
 
 
-def test_morgan_role_files_use_c_light_ligand_key_and_cluster_unit(tmp_path):
+def test_chemical_fold_preserves_ligand_keys_and_cluster_units(tmp_path):
     fold = tmp_path / "fold_2"
     _write_tsv(
         fold / "train.tsv",
         [
-            _morgan_row(
+            _edge(
                 "train",
                 "e1",
                 "l1",
@@ -114,12 +106,12 @@ def test_morgan_role_files_use_c_light_ligand_key_and_cluster_unit(tmp_path):
                 "cluster-a",
                 canonical_smiles="CCC",
             ),
-            _morgan_row("train", "e2", "l2", "p2", "cluster-b"),
+            _edge("train", "e2", "l2", "p2", "cluster-b"),
         ],
     )
-    _write_tsv(fold / "val.tsv", [_morgan_row("val", "e3", "l3", "p3", "cluster-c")])
+    _write_tsv(fold / "val.tsv", [_edge("val", "e3", "l3", "p3", "cluster-c")])
     _write_tsv(
-        fold / "test.tsv", [_morgan_row("test", "e4", "l4", "p4", "cluster-d")]
+        fold / "test.tsv", [_edge("test", "e4", "l4", "p4", "cluster-d")]
     )
 
     frames = load_fold_frames("Ligand-Morgan-0.5", tmp_path, outer_fold=2)
@@ -131,19 +123,19 @@ def test_morgan_role_files_use_c_light_ligand_key_and_cluster_unit(tmp_path):
 
 
 def test_fold_normalization_uses_explicit_ion_prefix_for_non_smiles_ions(tmp_path):
-    _write_tsv(
-        tmp_path / "outer_edges.tsv",
+    _write_fold(
+        tmp_path,
         [
-            _tf_row(
+            _edge(
                 "train",
                 "e1",
-                "legacy-zinc",
+                "Zn2+",
                 "p1",
                 "tf-a",
                 canonical_smiles=None,
                 canonical_ion_label="Zn2+",
             ),
-            _tf_row(
+            _edge(
                 "train",
                 "e2",
                 "OO",
@@ -152,8 +144,8 @@ def test_fold_normalization_uses_explicit_ion_prefix_for_non_smiles_ions(tmp_pat
                 canonical_smiles="OO",
                 canonical_ion_label="H2O2",
             ),
-            _tf_row("val", "e3", "l3", "p3", "tf-c"),
-            _tf_row("test", "e4", "l4", "p4", "tf-d"),
+            _edge("val", "e3", "l3", "p3", "tf-c"),
+            _edge("test", "e4", "l4", "p4", "tf-d"),
         ],
     )
 
@@ -165,9 +157,9 @@ def test_fold_normalization_uses_explicit_ion_prefix_for_non_smiles_ions(tmp_pat
 
 def test_public_role_normalization_supports_complete_refit_duplicates():
     frame = pd.DataFrame([
-        _tf_row("train", "e1", "Zn2+", "p1", "all", canonical_smiles="", canonical_ion_label="Zn2+"),
-        _tf_row("train", "e2", "Zn2+", "p1", "all", canonical_smiles="", canonical_ion_label="Zn2+"),
-        _tf_row("train", "e3", "OO", "p2", "all", canonical_smiles="OO", canonical_ion_label="H2O2"),
+        _edge("train", "e1", "Zn2+", "p1", "all", canonical_smiles="", canonical_ion_label="Zn2+"),
+        _edge("train", "e2", "Zn2+", "p1", "all", canonical_smiles="", canonical_ion_label="Zn2+"),
+        _edge("train", "e3", "OO", "p2", "all", canonical_smiles="OO", canonical_ion_label="H2O2"),
     ])
     normalized = normalize_role_frame(
         frame, role="train", ligand_source="ligand_key",
@@ -179,40 +171,23 @@ def test_public_role_normalization_supports_complete_refit_duplicates():
 
 @pytest.mark.parametrize("split_name", ["TF-50", "Ligand-Morgan-0.5"])
 def test_split_unit_overlap_is_rejected(tmp_path, split_name):
-    if split_name == "TF-50":
-        _write_tsv(
-            tmp_path / "outer_edges.tsv",
-            [
-                _tf_row("train", "e1", "l1", "p1", "shared"),
-                _tf_row("val", "e2", "l2", "p2", "shared"),
-                _tf_row("test", "e3", "l3", "p3", "test-only"),
-            ],
-        )
-    else:
-        fold = tmp_path / "fold_0"
-        _write_tsv(
-            fold / "train.tsv", [_morgan_row("train", "e1", "l1", "p1", "shared")]
-        )
-        _write_tsv(
-            fold / "val.tsv", [_morgan_row("val", "e2", "l2", "p2", "shared")]
-        )
-        _write_tsv(
-            fold / "test.tsv",
-            [_morgan_row("test", "e3", "l3", "p3", "test-only")],
-        )
-
+    _write_fold(tmp_path, [
+        _edge("train", "e1", "l1", "p1", "shared"),
+        _edge("val", "e2", "l2", "p2", "shared"),
+        _edge("test", "e3", "l3", "p3", "test-only"),
+    ])
     with pytest.raises(ValueError, match="split_unit.*overlap"):
         load_fold_frames(split_name, tmp_path, outer_fold=0)
 
 
 def test_duplicate_ligand_sequence_edge_within_role_is_rejected(tmp_path):
-    _write_tsv(
-        tmp_path / "outer_edges.tsv",
+    _write_fold(
+        tmp_path,
         [
-            _tf_row("train", "e1", "l1", "p1", "tf-a"),
-            _tf_row("train", "e2", "l1", "p1", "tf-a"),
-            _tf_row("val", "e3", "l2", "p2", "tf-b"),
-            _tf_row("test", "e4", "l3", "p3", "tf-c"),
+            _edge("train", "e1", "l1", "p1", "tf-a"),
+            _edge("train", "e2", "l1", "p1", "tf-a"),
+            _edge("val", "e3", "l2", "p2", "tf-b"),
+            _edge("test", "e4", "l3", "p3", "tf-c"),
         ],
     )
 
@@ -221,13 +196,13 @@ def test_duplicate_ligand_sequence_edge_within_role_is_rejected(tmp_path):
 
 
 def test_duplicate_edge_id_within_role_is_rejected(tmp_path):
-    _write_tsv(
-        tmp_path / "outer_edges.tsv",
+    _write_fold(
+        tmp_path,
         [
-            _tf_row("train", "duplicate", "l1", "p1", "tf-a"),
-            _tf_row("train", "duplicate", "l2", "p2", "tf-b"),
-            _tf_row("val", "e3", "l3", "p3", "tf-c"),
-            _tf_row("test", "e4", "l4", "p4", "tf-d"),
+            _edge("train", "duplicate", "l1", "p1", "tf-a"),
+            _edge("train", "duplicate", "l2", "p2", "tf-b"),
+            _edge("val", "e3", "l3", "p3", "tf-c"),
+            _edge("test", "e4", "l4", "p4", "tf-d"),
         ],
     )
 
@@ -236,12 +211,12 @@ def test_duplicate_edge_id_within_role_is_rejected(tmp_path):
 
 
 def test_duplicate_edge_id_across_roles_is_rejected(tmp_path):
-    _write_tsv(
-        tmp_path / "outer_edges.tsv",
+    _write_fold(
+        tmp_path,
         [
-            _tf_row("train", "duplicate", "l1", "p1", "tf-a"),
-            _tf_row("val", "duplicate", "l2", "p2", "tf-b"),
-            _tf_row("test", "e3", "l3", "p3", "tf-c"),
+            _edge("train", "duplicate", "l1", "p1", "tf-a"),
+            _edge("val", "duplicate", "l2", "p2", "tf-b"),
+            _edge("test", "e3", "l3", "p3", "tf-c"),
         ],
     )
 
@@ -250,12 +225,12 @@ def test_duplicate_edge_id_across_roles_is_rejected(tmp_path):
 
 
 def test_duplicate_ligand_sequence_pair_across_roles_is_rejected(tmp_path):
-    _write_tsv(
-        tmp_path / "outer_edges.tsv",
+    _write_fold(
+        tmp_path,
         [
-            _tf_row("train", "e1", "same-ligand", "same-protein", "tf-a"),
-            _tf_row("val", "e2", "same-ligand", "same-protein", "tf-b"),
-            _tf_row("test", "e3", "l3", "p3", "tf-c"),
+            _edge("train", "e1", "same-ligand", "same-protein", "tf-a"),
+            _edge("val", "e2", "same-ligand", "same-protein", "tf-b"),
+            _edge("test", "e3", "l3", "p3", "tf-c"),
         ],
     )
 
@@ -264,12 +239,12 @@ def test_duplicate_ligand_sequence_pair_across_roles_is_rejected(tmp_path):
 
 
 def test_numeric_and_string_edge_ids_collide_across_roles(tmp_path):
-    _write_tsv(
-        tmp_path / "outer_edges.tsv",
+    _write_fold(
+        tmp_path,
         [
-            _tf_row("train", 1, "l1", "p1", "tf-a"),
-            _tf_row("val", "1", "l2", "p2", "tf-b"),
-            _tf_row("test", "3", "l3", "p3", "tf-c"),
+            _edge("train", 1, "l1", "p1", "tf-a"),
+            _edge("val", "1", "l2", "p2", "tf-b"),
+            _edge("test", "3", "l3", "p3", "tf-c"),
         ],
     )
 
@@ -278,12 +253,12 @@ def test_numeric_and_string_edge_ids_collide_across_roles(tmp_path):
 
 
 def test_tsv_loader_preserves_leading_zeroes_in_key_columns(tmp_path):
-    _write_tsv(
-        tmp_path / "outer_edges.tsv",
+    _write_fold(
+        tmp_path,
         [
-            _tf_row("train", "001", "0001", "00001", "000001"),
-            _tf_row("val", "002", "0002", "00002", "000002"),
-            _tf_row("test", "003", "0003", "00003", "000003"),
+            _edge("train", "001", "0001", "00001", "000001"),
+            _edge("val", "002", "0002", "00002", "000002"),
+            _edge("test", "003", "0003", "00003", "000003"),
         ],
     )
 
@@ -300,8 +275,8 @@ def test_tsv_loader_preserves_leading_zeroes_in_key_columns(tmp_path):
 
 def test_tf_rejects_unknown_role_in_selected_fold(tmp_path):
     _write_tsv(
-        tmp_path / "outer_edges.tsv",
-        [_tf_row("development", "e1", "l1", "p1", "tf-a")],
+        tmp_path / "fold_0" / "train.tsv",
+        [_edge("development", "e1", "l1", "p1", "tf-a")],
     )
 
     with pytest.raises(ValueError, match="split_role"):
@@ -707,11 +682,13 @@ requires_caches = pytest.mark.skipif(
 
 
 def _benchmark_fold(split, fold):
-    root = BENCHMARKS / "splits" / split / f"fold_{fold}"
-    return FoldFrames(**{
-        role: pd.read_csv(root / f"{role}.tsv", sep="\t", dtype=str, keep_default_na=False)
-        for role in ("train", "val", "test")
-    })
+    return load_fold_frames(split, BENCHMARKS / "splits" / split, fold)
+
+
+def test_network_completion_folds():
+    folds = [_benchmark_fold("Random-edge", fold) for fold in range(5)]
+    assert sum(len(fold.test) for fold in folds) == 874
+    assert sum(fold.test["ligand_key"].nunique() for fold in folds) == 758
 
 
 @pytest.fixture(scope="module")
@@ -773,7 +750,7 @@ def test_protein_holdout_queries(protein_fold_inputs):
 def test_protein_holdout_features(protein_fold_inputs):
     candidate_hashes, tf_keys = protein_fold_inputs
     store = FeatureStore(missing_ion_policy="zero")
-    assert store.protein_batch(candidate_hashes).shape == (6457, 640)
+    assert store.protein_batch(candidate_hashes).shape == (6457, 1280)
     tf_keys = sorted(tf_keys)
     molformer, ecfp, ion_features, ion_mask = store.ligand_batch(tf_keys)
     assert molformer.shape == (552, 768)
@@ -860,7 +837,7 @@ def test_chemical_holdout_queries(chemical_fold_inputs):
 def test_chemical_holdout_features(chemical_fold_inputs):
     candidate_hashes, morgan_keys = chemical_fold_inputs
     store = FeatureStore()
-    assert store.protein_batch(candidate_hashes).shape == (6457, 640)
+    assert store.protein_batch(candidate_hashes).shape == (6457, 1280)
     morgan_keys = sorted(morgan_keys)
     assert len(morgan_keys) == 531
     assert store.ligand_batch(morgan_keys)[0].shape == (531, 768)

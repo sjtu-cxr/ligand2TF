@@ -25,3 +25,21 @@ def test_unknown_relevant_candidate_is_rejected():
     from src.response_pipeline import _label_matrix
     with pytest.raises(ValueError, match='absent'):
         _label_matrix((('missing',),), ('a','b'))
+
+
+def test_transfer_evidence_depends_on_the_query_and_candidate_histories():
+    from src.response_pipeline import build_query_evidence
+
+    candidates = ("p1", "p2", "p3")
+    edges = (("q", "p1"), ("a", "p2"))
+    sequence = {("p2", "p1"): 0.5}
+    chemical = {("q", "a"): 0.2, ("new", "a"): 0.0}
+    known = build_query_evidence("q", candidates, edges, sequence, chemical)
+    unseen = build_query_evidence("new", candidates, edges, sequence, chemical)
+    assert known.s_available[1:].tolist() == [True, True]
+    assert known.c_available[1:].tolist() == [True, False]
+    assert known.s_scores[1] == 0.5
+    assert known.c_scores[1] == 0.2
+    assert not unseen.s_available.any()
+    assert unseen.c_available[1:].tolist() == [True, False]
+    assert unseen.c_scores[1] == 0.0

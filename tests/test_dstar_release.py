@@ -14,7 +14,7 @@ def test_feature_pack_validates_final_dimensions(tmp_path):
     path=tmp_path/'features.npz'
     np.savez(path,ligand_keys=['CC'],candidate_hashes=['a'],molformer=np.zeros((1,768),np.float32),
              ecfp=np.zeros((1,2048),np.float32),ion=np.zeros((1,10),np.float32),
-             is_ion=np.array([False]),esm=np.zeros((1,640),np.float32))
+             is_ion=np.array([False]),esm=np.zeros((1,1280 - 1),np.float32))
     with pytest.raises(ValueError,match='esm'):
         PackedFeatures(path)
 
