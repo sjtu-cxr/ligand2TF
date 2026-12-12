@@ -1,4 +1,5 @@
-"""Portable, hash-checked fold bundles and safe NumPy gate checkpoints."""
+"""Read and validate fold inputs and ranking checkpoints."""
+
 import hashlib
 import json
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Common dual-encoder API for the two D* candidate architectures."""
+"""Encode ligand and protein features for pairwise scoring."""
 
 from __future__ import annotations
 

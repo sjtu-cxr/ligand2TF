@@ -1,4 +1,4 @@
-"""Frozen contracts shared by the full-universe random-edge baselines."""
+"""Define the comparison methods for response-network completion."""
 
 from __future__ import annotations
 

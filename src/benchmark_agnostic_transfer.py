@@ -1,4 +1,4 @@
-"""Benchmark-agnostic availability derivation and transfer-first routing."""
+"""Determine which transfer routes have evidence for each candidate."""
 
 from __future__ import annotations
 

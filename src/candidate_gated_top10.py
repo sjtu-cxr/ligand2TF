@@ -1,4 +1,4 @@
-"""Candidate-level gated correction with a Top-10-weighted ranking loss."""
+"""Learn a bounded correction with a ranking loss weighted toward the top ten."""
 
 from __future__ import annotations
 

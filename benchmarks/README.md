@@ -2,8 +2,7 @@
 
 The benchmark contains 874 documented ligand–TF responses, 552 ligand identities,
 476 response-positive protein sequences and a library of 6,457 candidate proteins.
-Files use tab-separated UTF-8 text. These are the fixed inputs underlying the
-manuscript benchmarks, not a new curation or a new split assignment.
+The UTF-8 tables include the fixed five-fold partitions used in the study.
 
 ## Files
 
@@ -17,11 +16,10 @@ manuscript benchmarks, not a new curation or a new split assignment.
   and database memberships, in the original candidate order.
 - `splits/<benchmark>/fold_<0–4>/{train,val,test}.tsv`: the fixed training,
   validation and test responses for each fold.
-- `manifest.json`: file checksums and source-snapshot checksums.
+- `manifest.json`: dataset sizes and SHA-256 checksums of the benchmark files.
 
-Source-snapshot checksums use descriptive identifiers rather than local file
-paths. Candidate-source labels beginning with `response_resource` identify
-records contributed by this study's curated response resource.
+Candidate-source labels beginning with `response_resource` identify records
+contributed by the curated response resource.
 
 `sequence_md5` is the MD5 of the exact protein sequence and joins all tables.
 `ligand_key` is the model identifier; explicit non-SMILES ions use an `ion:` key.

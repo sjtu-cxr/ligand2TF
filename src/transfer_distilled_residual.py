@@ -1,4 +1,4 @@
-"""Deterministic frozen-score features for the Stage A residual ranker."""
+"""Compute features and fit a residual ranking model from fixed scores."""
 
 from __future__ import annotations
 
@@ -251,7 +251,7 @@ def build_candidate_features(
     response_supported: object,
     candidate_hashes: Sequence[str],
 ) -> np.ndarray:
-    """Build the frozen Stage A feature tensor as ``(query, candidate, feature)``.
+    """Build the residual feature tensor as ``(query, candidate, feature)``.
 
     ``dstar_seeds`` is ordered as ``(seed, query, candidate)``. A two-dimensional
     matrix is accepted as a single seed. Transfer and Dstar ``NaN`` values denote
@@ -376,7 +376,7 @@ class NonnegativeLinearResidual(torch.nn.Module):
 
 
 class MLPResidual(torch.nn.Module):
-    """One-hidden-layer residual head with the frozen Stage A width."""
+    """One-hidden-layer residual head with a fixed hidden width."""
 
     def __init__(
         self, feature_count: int = len(FEATURE_NAMES), width: int = 32
@@ -521,7 +521,7 @@ def masked_transfer_kl(
 
 
 def residual_square_penalty(residual: torch.Tensor) -> torch.Tensor:
-    """Mean squared residual magnitude used by the Stage A L2 term."""
+    """Mean squared residual magnitude used by L2 regularization."""
 
     if residual.numel() == 0:
         return residual.sum() * 0.0

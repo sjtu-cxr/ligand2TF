@@ -1,3 +1,5 @@
+"""Check fold reconstruction, checksums and candidate alignment."""
+
 import hashlib
 import importlib.util
 import json

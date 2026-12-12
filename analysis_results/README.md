@@ -6,7 +6,7 @@ These files accompany *Integrating Response-Network Evidence and Molecular Repre
 
 - `resource_candidate_counts.tsv`: curation counts and candidate-source memberships.
 - `figure_s1_source_overlap.pdf`: response-source intersections.
-- `global_locality_diagnostics.tsv`: global locality and reference-graph summaries.
+- `global_locality.tsv`: protein and chemical locality with reference means (Section S3).
 - `family_organization_and_recovery.tsv`: family-level locality, response degree and recovery.
 - `family_locality_null.tsv`: replicate-level family reference statistics; missing
   values indicate that a replicate had no eligible neighborhood for that statistic.
@@ -62,9 +62,13 @@ individual held-out associations.
 
 ## Configurations and provenance
 
-`configurations/` contains fold-specific model-selection records.
-`joint_knn_selected_configurations.tsv` and `extratrees_configurations.tsv` contain
-comparator settings. `manifest.json` provides SHA-256 checksums for the files in
+[Model settings](../configs/) include the selected training epochs and ranking
+parameters for each fold. The corresponding comparator settings are in
+`joint_knn_selected_configurations.tsv`, `extratrees_configurations.tsv` and
+`mlp_configurations.tsv`. The MLP used the three seeds in `configs/model.json`
+and validation H@10, MRR and nDCG@10 for selection.
+
+`manifest.json` provides SHA-256 checksums for the files in
 this directory, with paths relative to `analysis_results/`. Training inputs,
 candidate sequences, and evaluation partitions are available in
 [`benchmarks/`](../benchmarks/).

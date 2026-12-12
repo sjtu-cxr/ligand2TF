@@ -1,4 +1,5 @@
-"""Final gate protocol over independently reconstructed fold-local evidence."""
+"""Fit and apply the ranking correction for one benchmark fold."""
+
 from dataclasses import asdict
 import numpy as np
 import torch

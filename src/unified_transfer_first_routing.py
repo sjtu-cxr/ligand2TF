@@ -1,4 +1,4 @@
-"""Availability-aware S/C fusion followed by hard D* fallback."""
+"""Combine available transfer routes and use the dual encoder for fallback."""
 
 from __future__ import annotations
 

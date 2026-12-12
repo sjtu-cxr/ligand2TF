@@ -1,8 +1,5 @@
-"""Frozen response reconstruction; extracted numerical functions.
+"""Compute transfer scores and evidence availability from fitting responses."""
 
-The sole adapted I/O hook loads an explicit candidate-aligned similarity cache.
-No original project imports or implicit data locations are used.
-"""
 from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace

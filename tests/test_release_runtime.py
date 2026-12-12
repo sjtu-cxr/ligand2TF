@@ -1,3 +1,5 @@
+"""Test checkpoint loading and scoring with and without a fitted correction."""
+
 from dataclasses import replace
 import importlib.util
 import numpy as np

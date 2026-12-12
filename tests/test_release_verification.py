@@ -1,3 +1,5 @@
+"""Check that verification covers every expected benchmark fold."""
+
 import pytest
 
 

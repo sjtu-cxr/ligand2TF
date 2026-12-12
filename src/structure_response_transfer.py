@@ -1,4 +1,4 @@
-"""Structure-similarity response-transfer primitives."""
+"""Transfer response evidence using structural similarity."""
 
 from __future__ import annotations
 

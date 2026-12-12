@@ -1,4 +1,5 @@
-"""Frozen atomic-group validation partitioning."""
+"""Assign connected groups to validation folds."""
+
 from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence

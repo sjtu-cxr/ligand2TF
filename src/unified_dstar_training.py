@@ -1,4 +1,4 @@
-"""Shared training and full-library validation for unified D* models."""
+"""Train dual encoders and evaluate held-out queries across the candidate library."""
 
 from __future__ import annotations
 

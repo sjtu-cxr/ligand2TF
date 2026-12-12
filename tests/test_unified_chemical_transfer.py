@@ -1,3 +1,5 @@
+"""Check ligand-side transfer against known ligand histories."""
+
 import numpy as np
 import pandas as pd
 

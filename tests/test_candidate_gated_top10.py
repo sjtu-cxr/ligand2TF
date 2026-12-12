@@ -1,3 +1,5 @@
+"""Check correction bounds and the weights assigned to top-ranked pairs."""
+
 import inspect
 
 import torch

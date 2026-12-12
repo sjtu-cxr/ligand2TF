@@ -1,4 +1,5 @@
-"""Explicit portable input construction; no implicit research-directory access."""
+"""Prepare sequence similarity matrices and fold inputs for ranking."""
+
 import json
 import os
 from pathlib import Path

@@ -1,3 +1,5 @@
+"""Check sequence identity and coverage in the MMseqs2 similarity matrix."""
+
 import numpy as np
 import pytest
 

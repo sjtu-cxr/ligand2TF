@@ -1,4 +1,5 @@
-"""Exhaustive frozen-fold score/rank comparisons, not biological validation."""
+"""Compare channel scores and candidate ranks across the 15 benchmark folds."""
+
 from dataclasses import asdict
 import hashlib
 import json

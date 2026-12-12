@@ -1,3 +1,5 @@
+"""Check transfer availability for missing and finite similarity values."""
+
 import inspect
 
 import numpy as np

@@ -1,3 +1,5 @@
+"""Test ranking model selection under the validation criteria."""
+
 import inspect
 
 import numpy as np

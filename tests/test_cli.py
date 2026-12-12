@@ -1,3 +1,5 @@
+"""Check that command-line help lists the available workflows."""
+
 import subprocess
 import sys
 

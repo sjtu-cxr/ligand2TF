@@ -1,3 +1,5 @@
+"""Combine dual-encoder scores after aligning queries and candidates."""
+
 from __future__ import annotations
 
 import csv

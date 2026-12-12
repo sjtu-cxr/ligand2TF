@@ -11,6 +11,10 @@ import pytest
 import torch
 
 from src.unified_dstar_data import (
+    DEFAULT_MOLFORMER_PATH,
+    DEFAULT_ESM_PATH,
+    DEFAULT_ECFP_PATH,
+    DEFAULT_ION_DESCRIPTORS_PATH,
     EvaluationQuery,
     FEATURE_ORDER,
     FeatureStore,
@@ -692,52 +696,26 @@ def test_feature_store_rejects_wrong_cache_dimensions_at_load_time(tmp_path):
         )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-REAL_TF_ROOT = (
-    PROJECT_ROOT
-    / "data/reference/results/unified_retrieval_v3/splits/TF-50"
-)
-REAL_MORGAN_ROOT = (
-    PROJECT_ROOT
-    / "data/reference/results/unified_retrieval_v3/"
-    "morgan05_d_fusion/splits"
-)
-REAL_CANDIDATE_PATH = (
-    PROJECT_ROOT
-    / "data/reference/candidates/"
-    "curated_prokaryotic_tf_candidates_v4_with_md5.tsv"
-)
-REAL_CACHE_PATHS = (
-    PROJECT_ROOT
-    / "data/reference/features/molformer_ligands.pkl",
-    PROJECT_ROOT
-    / "data/reference/features/"
-    "esm2_150M_curated_prokaryotic_tf_v4_regprecise_all.pkl",
-    PROJECT_ROOT / "data/processed/modeling/ecfp4_cache.pkl",
-    PROJECT_ROOT / "data/processed/modeling/ion_descriptors.json",
-)
-REAL_MORGAN_FOLD_PATHS = tuple(
-    REAL_MORGAN_ROOT / f"fold_{fold}" / f"{role}.tsv"
-    for fold in range(5)
-    for role in ("train", "val", "test")
-)
-REAL_TF_SMOKE_PATHS = (
-    REAL_TF_ROOT / "outer_edges.tsv",
-    REAL_CANDIDATE_PATH,
-    *REAL_CACHE_PATHS,
-)
-REAL_MORGAN_SMOKE_PATHS = (
-    *REAL_MORGAN_FOLD_PATHS,
-    REAL_CANDIDATE_PATH,
-    *REAL_CACHE_PATHS,
+BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
+REAL_CANDIDATE_PATH = BENCHMARKS / "candidates.tsv"
+requires_caches = pytest.mark.skipif(
+    not all(path.exists() for path in (
+        DEFAULT_MOLFORMER_PATH, DEFAULT_ESM_PATH, DEFAULT_ECFP_PATH, DEFAULT_ION_DESCRIPTORS_PATH
+    )),
+    reason="optional feature caches are unavailable",
 )
 
 
-@pytest.mark.skipif(
-    not all(path.exists() for path in REAL_TF_SMOKE_PATHS),
-    reason="real TF-50 split, candidate, or cache files are unavailable",
-)
-def test_real_tf50_all_folds_training_evaluation_and_zero_ion_smoke():
+def _benchmark_fold(split, fold):
+    root = BENCHMARKS / "splits" / split / f"fold_{fold}"
+    return FoldFrames(**{
+        role: pd.read_csv(root / f"{role}.tsv", sep="\t", dtype=str, keep_default_na=False)
+        for role in ("train", "val", "test")
+    })
+
+
+@pytest.fixture(scope="module")
+def protein_fold_inputs():
     expected_tf_counts = [
         (465, 203, 206),
         (536, 135, 203),
@@ -758,7 +736,7 @@ def test_real_tf50_all_folds_training_evaluation_and_zero_ion_smoke():
 
     tf_keys = set()
     for outer_fold in range(5):
-        frames = load_fold_frames("TF-50", REAL_TF_ROOT, outer_fold)
+        frames = _benchmark_fold("TF-50", outer_fold)
         assert (
             len(frames.train),
             len(frames.val),
@@ -784,6 +762,16 @@ def test_real_tf50_all_folds_training_evaluation_and_zero_ion_smoke():
             ].astype(str)
         )
 
+    return candidate_hashes, tf_keys
+
+
+def test_protein_holdout_queries(protein_fold_inputs):
+    assert len(protein_fold_inputs[1]) == 552
+
+
+@requires_caches
+def test_protein_holdout_features(protein_fold_inputs):
+    candidate_hashes, tf_keys = protein_fold_inputs
     store = FeatureStore(missing_ion_policy="zero")
     assert store.protein_batch(candidate_hashes).shape == (6457, 640)
     tf_keys = sorted(tf_keys)
@@ -813,11 +801,8 @@ def test_real_tf50_all_folds_training_evaluation_and_zero_ion_smoke():
     assert audit["missing_key_counts"]["all_ligand_features"] == 0
 
 
-@pytest.mark.skipif(
-    not all(path.exists() for path in REAL_MORGAN_SMOKE_PATHS),
-    reason="real Morgan folds, candidate, or cache files are unavailable",
-)
-def test_real_morgan_all_folds_training_evaluation_and_cache_smoke():
+@pytest.fixture(scope="module")
+def chemical_fold_inputs():
     expected_morgan_counts = [
         (473, 157, 158),
         (473, 158, 157),
@@ -838,9 +823,7 @@ def test_real_morgan_all_folds_training_evaluation_and_cache_smoke():
 
     morgan_keys = set()
     for outer_fold in range(5):
-        frames = load_fold_frames(
-            "Ligand-Morgan-0.5", REAL_MORGAN_ROOT, outer_fold
-        )
+        frames = _benchmark_fold("Ligand-Morgan-0.5", outer_fold)
         assert (
             len(frames.train),
             len(frames.val),
@@ -866,6 +849,16 @@ def test_real_morgan_all_folds_training_evaluation_and_cache_smoke():
             ].astype(str)
         )
 
+    return candidate_hashes, morgan_keys
+
+
+def test_chemical_holdout_queries(chemical_fold_inputs):
+    assert len(chemical_fold_inputs[1]) == 531
+
+
+@requires_caches
+def test_chemical_holdout_features(chemical_fold_inputs):
+    candidate_hashes, morgan_keys = chemical_fold_inputs
     store = FeatureStore()
     assert store.protein_batch(candidate_hashes).shape == (6457, 640)
     morgan_keys = sorted(morgan_keys)

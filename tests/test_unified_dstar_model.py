@@ -1,3 +1,5 @@
+"""Check embedding dimensions, normalization and score stability."""
+
 import pytest
 import torch
 

@@ -1,3 +1,5 @@
+"""Check known-responder exclusion and retrieval metrics."""
+
 import numpy as np
 import pytest
 

@@ -1,4 +1,4 @@
-"""Fit-consistent candidate masking and deterministic ranking metrics."""
+"""Exclude known responders and evaluate rankings on the remaining candidates."""
 
 from __future__ import annotations
 

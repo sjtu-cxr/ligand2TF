@@ -1,3 +1,5 @@
+"""Test dual-encoder selection, refitting and scoring on synthetic inputs."""
+
 import importlib.util
 import numpy as np
 import pytest

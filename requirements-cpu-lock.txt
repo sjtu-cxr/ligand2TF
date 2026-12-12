@@ -1,5 +1,5 @@
-# Fully resolved CPU environment verified with Python 3.10 on Linux x86_64.
-# Install this lock, then: python -m pip install --no-deps .
+# Pinned dependencies for Python 3.10 on Linux x86_64 with CPU-only PyTorch.
+# After installing these dependencies, run python -m pip install --no-deps .
 --extra-index-url https://download.pytorch.org/whl/cpu
 filelock==4.0.3
 fsspec==2026.9.0

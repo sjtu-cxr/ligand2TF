@@ -1,4 +1,4 @@
-"""Frozen-score features for an additive residual on the unified B_SCD model."""
+"""Build correction features from channel scores and backbone ranks."""
 
 from __future__ import annotations
 

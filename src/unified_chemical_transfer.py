@@ -1,4 +1,4 @@
-"""Canonical fold-local chemical response-transfer definitions."""
+"""Compute ligand-side transfer scores from known candidate ligands."""
 
 from __future__ import annotations
 

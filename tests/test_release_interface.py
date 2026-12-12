@@ -1,3 +1,5 @@
+"""Check that the ranking training module is importable."""
+
 import importlib.util
 
 

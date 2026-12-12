@@ -38,20 +38,11 @@ FEATURE_ORDER = (
     "valence_ambiguous",
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MOLFORMER_PATH = (
-    PROJECT_ROOT
-    / "data/reference/features/molformer_ligands.pkl"
-)
-DEFAULT_ESM_PATH = (
-    PROJECT_ROOT
-    / "data/reference/features/"
-    "esm2_150M_curated_prokaryotic_tf_v4_regprecise_all.pkl"
-)
-DEFAULT_ECFP_PATH = PROJECT_ROOT / "data/processed/modeling/ecfp4_cache.pkl"
-DEFAULT_ION_DESCRIPTORS_PATH = (
-    PROJECT_ROOT / "data/processed/modeling/ion_descriptors.json"
-)
+FEATURE_DIR = Path(__file__).resolve().parents[1] / "data" / "features"
+DEFAULT_MOLFORMER_PATH = FEATURE_DIR / "molformer_ligands.pkl"
+DEFAULT_ESM_PATH = FEATURE_DIR / "esm2_proteins.pkl"
+DEFAULT_ECFP_PATH = FEATURE_DIR / "ecfp4_cache.pkl"
+DEFAULT_ION_DESCRIPTORS_PATH = FEATURE_DIR / "ion_descriptors.json"
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,7 @@
 # Integrating Response-Network Evidence and Molecular Representations to Prioritize Ligand-Responsive Prokaryotic Transcription Factors
 
-Code accompanying the manuscript of the same title.
+This repository provides the ranking model, [benchmark data](benchmarks/) and
+[analysis results](analysis_results/) for the study.
 
 The model ranks candidate prokaryotic transcription factors for a query ligand.
 It combines sequence similarity to known responders, chemical similarity to

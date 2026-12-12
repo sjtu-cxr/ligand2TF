@@ -1,4 +1,5 @@
-"""Explicit final-model factory; never rely on historical class defaults."""
+"""Load the model parameters and check benchmark dependencies."""
+
 import json
 import importlib.metadata
 from pathlib import Path

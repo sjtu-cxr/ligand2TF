@@ -1,8 +1,10 @@
+"""Check that connected groups remain in a single validation fold."""
+
 import importlib.util
 from pathlib import Path
 
 
-def test_grouping_is_a_core_module_not_a_research_script_dependency():
+def test_grouped_validation_imports():
     assert importlib.util.find_spec('src.grouped_validation') is not None
     root=Path(__file__).resolve().parents[1]
     for file in (root/'src').glob('*.py'):

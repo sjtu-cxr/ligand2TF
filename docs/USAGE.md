@@ -18,9 +18,6 @@ python -m pip install -r requirements-cpu-lock.txt
 python -m pip install --no-deps .
 ```
 
-The CPU lock was checked in a fresh Linux x86_64 CPU environment without
-inherited site packages.
-
 RDKit **2026.3.3** is required to reproduce the benchmark chemical similarities.
 The runtime checks this version. The model factory loads the manuscript
 configuration, including 1280-dimensional ESM2-650M inputs, from
@@ -36,8 +33,7 @@ ligand2tf evaluate --bundle data/example/test/bundle.json --checkpoint data/exam
 ```
 
 This example contains synthetic features and responses. `--smoke` trains for
-one epoch and marks its checkpoint as nonformal; omit it for the frozen
-30-epoch gate procedure. Example metrics are not scientific results.
+one epoch. Omit this flag for the 30-epoch training schedule used in the study.
 
 ## Real fold workflow
 
@@ -56,12 +52,9 @@ Input formats are described in [the input specification](ARTIFACTS.md).
 ligand2tf train-dstar --train train.tsv --validation val.tsv --features features.npz --seed 42 --output models/seed_42
 ```
 
-   Repeat for 20260717 and 20260718. The command never reads test responses.
-   It saves validation checkpoints and refit weights. The formal refit resets
-   RNGs before model construction and retains their subsequent state, matching
-   the frozen reference; a generic refit helper that reseeds after construction
-   is not interchangeable. Original selected epochs are recorded for all
-   45 model runs in `configs/dstar_selected_epochs.json`.
+   Repeat for the other two seeds in `configs/model.json`. Each run saves a
+   validation checkpoint and refit weights. The selected epochs are listed in
+   `configs/dstar_selected_epochs.json`.
 4. For gate-validation scores, use each seed's **training-only validation
    checkpoint** (`validation_weights.npz`), not refit weights. For outer-test
    scores, use **refit weights** (`refit_weights.npz`).
@@ -102,11 +95,3 @@ ligand2tf evaluate --bundle bundles/test/bundle.json --checkpoint models/gate --
 Do not fit the gate on outer-test labels. Its feature scaler/ranks must use
 the query-specific active library, after masking fitting responders. Labels
 are optional for prediction; they are required for training and evaluation.
-
-## Verification
-
-[Verification results](RELEASE_STATUS.md) summarize comparisons with the
-manuscript predictions across all 15 benchmark folds. These checks cover
-feature construction, channel scores, candidate rankings and retrieval metrics.
-They use previously computed representation scores and fitted correction heads;
-they are distinct from retraining the dual encoder or generating encoder features.

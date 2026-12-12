@@ -1,3 +1,5 @@
+"""Test response transfer and scoring with held-out labels omitted."""
+
 import importlib.util
 
 

@@ -1,8 +1,5 @@
-"""Portable gate training primitives extracted without numerical changes.
+"""Train and select the ranking correction using grouped validation folds."""
 
-This module accepts already prepared fold-local arrays. It does not construct
-benchmark evidence or replace the validation/refit protocol.
-"""
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
